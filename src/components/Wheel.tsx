@@ -1,4 +1,5 @@
 import { LETTERS, type LetterStatus } from '../game/types'
+import WebcamView from './WebcamView'
 
 const STATUS_STYLES: Record<LetterStatus, { fill: string; text: string; ring?: string }> = {
   pending: { fill: '#3f3f46', text: '#d4d4d8' },
@@ -13,8 +14,10 @@ interface WheelProps {
 }
 
 /**
- * Ruota finale: le 21 lettere disposte in cerchio, al centro il riquadro
- * segnaposto per la webcam del concorrente (la webcam vera arriva in fase 4).
+ * Ruota finale: le 21 lettere disposte in cerchio, al centro il video reale
+ * della webcam del concorrente (inquadratura fissa), ritagliato in cerchio.
+ * Il cerchio del video (64% della larghezza) resta dentro l'anello interno
+ * della ruota (raggio 218 su 640, cioè ~68% di diametro).
  */
 export default function Wheel({ letterStates }: WheelProps) {
   const size = 640
@@ -24,12 +27,13 @@ export default function Wheel({ letterStates }: WheelProps) {
   const letterRadius = 30
 
   return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      className="h-auto w-full max-w-[640px]"
-      role="img"
-      aria-label="Ruota finale di Passaparola"
-    >
+    <div className="relative w-full max-w-[640px]">
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        className="h-auto w-full"
+        role="img"
+        aria-label="Ruota finale di Passaparola"
+      >
       <circle cx={cx} cy={cy} r={radius + letterRadius + 8} fill="#18181b" stroke="#3f3f46" strokeWidth="2" />
       <circle cx={cx} cy={cy} r={radius - letterRadius - 14} fill="none" stroke="#27272a" strokeWidth="2" />
 
@@ -60,19 +64,12 @@ export default function Wheel({ letterStates }: WheelProps) {
         )
       })}
 
-      {/* Riquadro centrale: segnaposto webcam (fase 4) */}
-      <g>
-        <rect x={cx - 130} y={cy - 92} width={260} height={184} rx={16} fill="#0a0a12" stroke="#52525b" strokeWidth="2" strokeDasharray="8 6" />
-        <text x={cx} y={cy - 18} textAnchor="middle" fontSize="34" fill="#71717a">
-          &#127909;
-        </text>
-        <text x={cx} y={cy + 22} textAnchor="middle" fontSize="17" fontWeight="700" fill="#a1a1aa">
-          Webcam del concorrente
-        </text>
-        <text x={cx} y={cy + 48} textAnchor="middle" fontSize="13" fill="#71717a">
-          inquadratura fissa — arriva in fase 4
-        </text>
-      </g>
     </svg>
+
+      {/* Centro della ruota: video reale della webcam, ritagliato in cerchio. */}
+      <div className="absolute left-1/2 top-1/2 aspect-square w-[64%] -translate-x-1/2 -translate-y-1/2">
+        <WebcamView />
+      </div>
+    </div>
   )
 }

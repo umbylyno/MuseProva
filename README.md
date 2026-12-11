@@ -6,7 +6,9 @@ https://umbylyno.github.io/MuseProva/
 ## Come funziona
 
 - **Display** (`#/display`): ruota con le 21 lettere dell'alfabeto italiano e
-  webcam del concorrente al centro (la webcam vera arriva in fase 4).
+  video reale della webcam del concorrente al centro, ritagliato in cerchio
+  (inquadratura fissa, con guida di posizionamento). Il video resta solo in
+  locale e non viene mai caricato o trasmesso.
 - **Conduttore** (`#/host`): console del conduttore sul telefono con domanda
   corrente, risposta corretta, pulsanti verde / rosso / giallo, correzione
   degli errori, pausa e reset. Timer in conto alla rovescia (durata
@@ -34,6 +36,6 @@ Stack: Vite + React + TypeScript + Tailwind CSS v4.
 1. Scheletro, ruota statica, admin con set di esempio (completata).
 2. Controlli del conduttore (verde / rosso / giallo, correzione errori) e timer
    con popup di tempo scaduto (completata).
-3. Sincronizzazione in tempo reale e domande su Supabase (questa fase).
-4. Webcam vera con inquadratura fissa.
-5. Timer, suoni e rifiniture.
+3. Sincronizzazione in tempo reale e domande su Supabase (completata).
+4. Webcam vera con inquadratura fissa (questa fase).
+5. Suoni e rifiniture (compreso import/export JSON dei set in Admin).

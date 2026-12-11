@@ -14,10 +14,10 @@ function Count({ label, value, colorClass }: { label: string; value: number; col
 }
 
 /**
- * Vista Display (schermo / TV / proiettore): ruota, timer e conteggi,
- * aggiornati in tempo reale dalla console del conduttore via Supabase
- * Realtime, anche su dispositivi diversi.
- * La webcam vera arriva in fase 4.
+ * Vista Display (schermo / TV / proiettore): ruota con la webcam del
+ * concorrente al centro, timer e conteggi, aggiornati in tempo reale
+ * dalla console del conduttore via Supabase Realtime, anche su dispositivi
+ * diversi. Il video della webcam resta solo in locale (vedi WebcamView).
  */
 export default function DisplayView() {
   const game = useSharedGameState()
@@ -114,9 +114,11 @@ export default function DisplayView() {
       )}
 
       <p className="mt-4 text-center text-xs text-zinc-500">
-        Fase 3: lo stato arriva dalla console del conduttore in tempo reale
-        via Supabase, anche da un altro dispositivo. Se la connessione cade,
-        il gioco continua in locale.
+        Fase 4: webcam reale al centro della ruota (premi “Attiva webcam”);
+        lo stato arriva dalla console del conduttore in tempo reale via
+        Supabase, anche da un altro dispositivo. Se la connessione cade,
+        il gioco continua in locale. Il video resta solo su questo
+        dispositivo e non viene mai caricato o trasmesso.
       </p>
 
       {status === 'timeout' && (
