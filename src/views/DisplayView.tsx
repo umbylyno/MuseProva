@@ -1,6 +1,7 @@
 import Wheel from '../components/Wheel'
-import TimeoutPopup from '../components/TimeoutPopup'
+import SessionEndPopup from '../components/SessionEndPopup'
 import ConnectionBadge from '../components/ConnectionBadge'
+import SoundToggle from '../components/SoundToggle'
 import { useSharedGameState } from '../game/useSharedGameState'
 import { formatTime } from '../game/time'
 
@@ -38,8 +39,9 @@ export default function DisplayView() {
             {status === 'finished' && 'Ruota completata!'}
             {status === 'timeout' && 'Tempo scaduto!'}
           </p>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <ConnectionBadge online={game.online} />
+            <SoundToggle />
           </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-5 py-2 text-center ring-1 ring-zinc-800">
@@ -90,39 +92,39 @@ export default function DisplayView() {
         <>
           <Wheel letterStates={game.state.letterStates} />
 
+          <div className="mt-5 rounded-full bg-zinc-900 px-6 py-2 text-lg font-extrabold text-white ring-1 ring-zinc-800">
+            🎯 Gioca: <span className="text-amber-300">{game.contestantName}</span>
+          </div>
+
           <div className="mt-5 grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
             <Count label="Indovinate" value={game.correctCount} colorClass="text-green-400" />
             <Count label="Sbagliate" value={game.wrongCount} colorClass="text-red-400" />
             <Count label="Passaparola" value={game.passedCount} colorClass="text-yellow-400" />
             <Count label="Rimanenti" value={game.remainingCount} colorClass="text-zinc-200" />
           </div>
-
-          {status === 'finished' && (
-            <div className="mt-6 w-full max-w-xl rounded-3xl bg-zinc-900 p-6 text-center ring-1 ring-zinc-800">
-              <div className="text-4xl">🏆</div>
-              <h2 className="mt-2 text-2xl font-extrabold text-white">Ruota completata!</h2>
-              <p className="mt-2 text-zinc-300">
-                Indovinate: <strong className="text-green-400">{game.correctCount}</strong> su 21 ·{' '}
-                Sbagliate: <strong className="text-red-400">{game.wrongCount}</strong>
-              </p>
-              <p className="mt-1 text-sm text-zinc-400">
-                Tempo rimasto: {formatTime(game.remainingSeconds)}
-              </p>
-            </div>
-          )}
         </>
       )}
 
       <p className="mt-4 text-center text-xs text-zinc-500">
-        Fase 4: webcam reale al centro della ruota (premi “Attiva webcam”);
+        Fase 5: suoni, nome del concorrente e statistiche di fine partita;
         lo stato arriva dalla console del conduttore in tempo reale via
         Supabase, anche da un altro dispositivo. Se la connessione cade,
         il gioco continua in locale. Il video resta solo su questo
         dispositivo e non viene mai caricato o trasmesso.
       </p>
 
-      {status === 'timeout' && (
-        <TimeoutPopup onRestart={game.startGame} onClose={game.restart} />
+      {(status === 'finished' || status === 'timeout') && (
+        <SessionEndPopup
+          status={status}
+          contestantName={game.contestantName}
+          correct={game.correctCount}
+          wrong={game.wrongCount}
+          passed={game.passedCount}
+          remainingSeconds={game.remainingSeconds}
+          timerSeconds={game.state.timerSeconds}
+          onReplay={game.startGame}
+          onHome={game.restart}
+        />
       )}
     </div>
   )

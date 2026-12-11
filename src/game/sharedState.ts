@@ -28,6 +28,8 @@ export interface PersistedGameState {
   deadlineMs: number | null
   /** Id del set di domande usato nella partita corrente. */
   activeSetId: string | null
+  /** Nome del concorrente (inserito dal conduttore a gioco fermo). */
+  contestantName: string
   updatedAt: number
 }
 
@@ -48,6 +50,7 @@ export function defaultGameState(): PersistedGameState {
     remainingSeconds: DEFAULT_TIMER_SECONDS,
     deadlineMs: null,
     activeSetId: null,
+    contestantName: 'Concorrente',
     updatedAt: Date.now(),
   }
 }
@@ -88,6 +91,10 @@ export function loadGameState(): PersistedGameState {
       ...base,
       ...parsed,
       letterStates,
+      contestantName:
+        typeof parsed.contestantName === 'string' && parsed.contestantName.trim()
+          ? parsed.contestantName.trim().slice(0, 40)
+          : 'Concorrente',
       queue: Array.isArray(parsed.queue)
         ? parsed.queue.filter((l) => LETTERS.includes(l))
         : [],

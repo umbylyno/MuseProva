@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LETTERS, type LetterResult, type LetterStatus } from '../game/types'
 import { useSharedGameState } from '../game/useSharedGameState'
 import { formatTime } from '../game/time'
-import TimeoutPopup from '../components/TimeoutPopup'
+import SessionEndPopup from '../components/SessionEndPopup'
 import ConnectionBadge from '../components/ConnectionBadge'
+import SoundToggle from '../components/SoundToggle'
 
 const CHIP_STYLES: Record<LetterStatus, string> = {
   pending: 'bg-zinc-800 text-zinc-400 ring-zinc-700',
@@ -39,9 +40,10 @@ function ActionButton({
 }
 
 /**
- * Vista Host (telefono del conduttore): domanda corrente con risposta
- * corretta, pulsanti verde/rosso/giallo, correzione degli errori,
- * riepilogo lettere, Avvia / Pausa / Reset, timer e popup di tempo scaduto.
+ * Vista Host (telefono del conduttore): nome del concorrente, domanda
+ * corrente con risposta corretta, pulsanti verde/rosso/giallo, correzione
+ * degli errori, riepilogo lettere, Avvia / Pausa / Reset, timer, suoni e
+ * popup di fine partita con statistiche.
  * Lo stato è sincronizzato in tempo reale via Supabase Realtime con la
  * vista Display, anche su dispositivi diversi; se Supabase non è
  * raggiungibile il gioco continua in locale.
@@ -49,10 +51,17 @@ function ActionButton({
 export default function HostView() {
   const game = useSharedGameState()
   const [correctingLetter, setCorrectingLetter] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState(game.contestantName)
 
   const status = game.state.status
   const isPlaying = status === 'playing'
   const isPaused = status === 'paused'
+
+  // Se il nome condiviso cambia da un altro dispositivo mentre il gioco è
+  // fermo, la bozza si allinea.
+  useEffect(() => {
+    if (status === 'idle') setNameDraft(game.contestantName)
+  }, [game.contestantName, status])
 
   function handleResult(result: LetterResult) {
     if (correctingLetter) {
@@ -83,8 +92,9 @@ export default function HostView() {
           <p className="text-sm text-zinc-400">
             {game.activeSet ? `Set: ${game.activeSet.name}` : 'Nessun set attivo'}
           </p>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <ConnectionBadge online={game.online} />
+            <SoundToggle />
           </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-center ring-1 ring-zinc-800">
@@ -140,12 +150,38 @@ export default function HostView() {
       )}
 
       {game.setComplete && status === 'idle' && (
-        <button
-          onClick={game.startGame}
-          className="mt-6 rounded-3xl bg-amber-400 px-6 py-5 text-2xl font-extrabold text-zinc-950 shadow-lg transition hover:bg-amber-300 active:scale-95"
-        >
-          ▶ Avvia la ruota
-        </button>
+        <>
+          <div className="mt-6 rounded-3xl bg-zinc-900 p-5 ring-1 ring-zinc-800">
+            <label htmlFor="contestant-name" className="text-sm font-bold uppercase tracking-wide text-zinc-400">
+              Nome del concorrente
+            </label>
+            <input
+              id="contestant-name"
+              value={nameDraft}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onBlur={() => game.setContestantName(nameDraft)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              }}
+              placeholder="Concorrente"
+              maxLength={40}
+              className="mt-2 w-full rounded-2xl bg-zinc-950 px-4 py-3 text-xl font-bold text-white ring-1 ring-zinc-700 placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+            <p className="mt-2 text-xs text-zinc-500">
+              Il nome appare sul display e nel riepilogo di fine partita. Se lo
+              lasci vuoto, il concorrente si chiama “Concorrente”.
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              game.setContestantName(nameDraft)
+              game.startGame()
+            }}
+            className="mt-6 rounded-3xl bg-amber-400 px-6 py-5 text-2xl font-extrabold text-zinc-950 shadow-lg transition hover:bg-amber-300 active:scale-95"
+          >
+            ▶ Avvia la ruota
+          </button>
+        </>
       )}
 
       {game.setComplete && (isPlaying || isPaused) && game.currentQuestion && (
@@ -224,26 +260,6 @@ export default function HostView() {
         </>
       )}
 
-      {game.setComplete && status === 'finished' && (
-        <div className="mt-5 rounded-3xl bg-zinc-900 p-5 text-center ring-1 ring-zinc-800">
-          <div className="text-4xl">🏆</div>
-          <h2 className="mt-2 text-2xl font-extrabold text-white">Ruota completata!</h2>
-          <p className="mt-2 text-zinc-300">
-            Indovinate: <strong className="text-green-400">{game.correctCount}</strong> su 21 ·{' '}
-            Sbagliate: <strong className="text-red-400">{game.wrongCount}</strong>
-          </p>
-          <p className="mt-1 text-sm text-zinc-400">
-            Tempo rimasto: {formatTime(game.remainingSeconds)}
-          </p>
-          <button
-            onClick={game.startGame}
-            className="mt-4 rounded-full bg-amber-400 px-6 py-3 font-bold text-zinc-950"
-          >
-            Rigioca
-          </button>
-        </div>
-      )}
-
       {/* Riepilogo lettere */}
       {game.setComplete && (
         <div className="mt-6 rounded-3xl bg-zinc-900 p-5 ring-1 ring-zinc-800">
@@ -312,15 +328,29 @@ export default function HostView() {
       )}
 
       <p className="mt-6 text-center text-xs text-zinc-500">
-        Fase 3: Display e conduttore si sincronizzano in tempo reale via
+        Fase 5: suoni, nome del concorrente e popup di fine partita con
+        statistiche. Display e conduttore si sincronizzano in tempo reale via
         Supabase, anche su dispositivi diversi. Se la connessione cade, il
         gioco continua in locale.
       </p>
 
-      {status === 'timeout' && (
-        <TimeoutPopup
-          onRestart={game.startGame}
-          onClose={game.restart}
+      {(status === 'finished' || status === 'timeout') && (
+        <SessionEndPopup
+          status={status}
+          contestantName={game.contestantName}
+          correct={game.correctCount}
+          wrong={game.wrongCount}
+          passed={game.passedCount}
+          remainingSeconds={game.remainingSeconds}
+          timerSeconds={game.state.timerSeconds}
+          onReplay={() => {
+            setCorrectingLetter(null)
+            game.startGame()
+          }}
+          onHome={() => {
+            setCorrectingLetter(null)
+            game.restart()
+          }}
         />
       )}
     </div>

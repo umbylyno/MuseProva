@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LETTERS, type QuestionSet } from '../game/types'
 import { newEmptySet } from '../game/storage'
+import { parseSetFile, setFileToJson } from '../game/setFile'
 import {
   createSetOnSupabase,
   deleteSetOnSupabase,
@@ -28,6 +29,7 @@ export default function AdminView() {
   const [newName, setNewName] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   async function reload() {
     setLoading(true)
@@ -77,6 +79,53 @@ export default function AdminView() {
   function selectActive(id: string) {
     setActiveId(id)
     setActiveSetId(id)
+  }
+
+  /** Scarica il set come file .json (nome, timer, domande con risposte). */
+  function exportSet(set: QuestionSet) {
+    const blob = new Blob([setFileToJson(set)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `passaparola-set-${set.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'set'}.json`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
+
+  /** Importa un set da un file .json, validandolo prima di salvarlo. */
+  async function importSetFile(file: File) {
+    setSavedMessage('')
+    setErrorMessage('')
+    let text: string
+    try {
+      text = await file.text()
+    } catch {
+      setErrorMessage('Non riesco a leggere il file.')
+      return
+    }
+    const { set: parsed, error } = parseSetFile(text)
+    if (error || !parsed) {
+      setErrorMessage(error ?? 'File non valido.')
+      return
+    }
+    const set = newEmptySet(parsed.name)
+    set.timerSeconds = parsed.timerSeconds
+    set.questions = parsed.questions
+    const { set: saved, online: ok } = await createSetOnSupabase(set)
+    setOnline(ok)
+    const finalSet = saved ?? set
+    setSets((prev) => [...prev, finalSet])
+    setEditingDraft(finalSet)
+    setSavedMessage(
+      ok
+        ? `Set “${finalSet.name}” importato e salvato su Supabase.`
+        : `Set “${finalSet.name}” importato e salvato in locale (Supabase non raggiungibile).`,
+    )
   }
 
   function updateQuestion(index: number, field: 'definition' | 'answer', value: string) {
@@ -193,6 +242,12 @@ export default function AdminView() {
                         Modifica
                       </button>
                       <button
+                        onClick={() => exportSet(set)}
+                        className="rounded-full bg-zinc-700 px-4 py-1.5 text-sm font-bold text-white hover:bg-zinc-600"
+                      >
+                        Esporta JSON
+                      </button>
+                      <button
                         onClick={() => void deleteSet(set.id)}
                         className="rounded-full bg-red-900 px-4 py-1.5 text-sm font-bold text-red-200 hover:bg-red-800"
                       >
@@ -218,6 +273,62 @@ export default function AdminView() {
               >
                 + Nuovo set
               </button>
+            </div>
+
+            {/* Importa / esporta */}
+            <div className="mt-5 rounded-2xl bg-zinc-950 p-4 ring-1 ring-zinc-800">
+              <h3 className="font-bold text-white">Importa / esporta JSON</h3>
+              <p className="mt-1 text-sm text-zinc-400">
+                Puoi preparare un set in un file JSON e importarlo qui, oppure
+                esportare un set esistente per modificarlo o passarlo a qualcuno.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-full bg-amber-400 px-5 py-2.5 font-bold text-zinc-950 hover:bg-amber-300"
+                >
+                  Importa JSON
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) void importSetFile(file)
+                  }}
+                />
+                {savedMessage && (
+                  <span className="text-sm font-semibold text-green-400">{savedMessage}</span>
+                )}
+                {errorMessage && (
+                  <span className="text-sm font-semibold text-red-400">{errorMessage}</span>
+                )}
+              </div>
+              <details className="mt-3 text-xs text-zinc-500">
+                <summary className="cursor-pointer font-bold text-zinc-300">
+                  Formato del file JSON
+                </summary>
+                <pre className="mt-2 overflow-x-auto rounded-xl bg-zinc-900 p-3 text-zinc-300">
+{`{
+  "name": "Serata del 20 dicembre",
+  "timer_seconds": 180,
+  "questions": [
+    { "letter": "A", "definition": "...", "answer": "..." },
+    ... una domanda per ognuna delle 21 lettere
+    A B C D E F G H I L M N O P Q R S T U V Z, in ordine
+  ]
+}`}
+                </pre>
+                <p className="mt-2">
+                  Servono esattamente 21 domande, una per lettera e in ordine,
+                  con definizione e risposta non vuote. “timer_seconds” è
+                  opzionale (30–900 secondi, default 180); “name” se manca
+                  diventa “Set importato”.
+                </p>
+              </details>
             </div>
           </section>
 

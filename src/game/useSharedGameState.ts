@@ -24,6 +24,14 @@ import {
   type PersistedGameState,
 } from './sharedState'
 import { remainingFromDeadline } from './time'
+import {
+  playCorrectSound,
+  playEndSound,
+  playPassedSound,
+  playStartSound,
+  playTickSound,
+  playWrongSound,
+} from './sounds'
 
 export interface SharedGame {
   state: PersistedGameState
@@ -54,6 +62,10 @@ export interface SharedGame {
   /** Corregge l'esito di una lettera già segnata (non corrente). */
   correctLetter: (letter: string, result: LetterResult) => void
   restart: () => void
+  /** Nome del concorrente (modificabile solo a gioco fermo). */
+  contestantName: string
+  /** Imposta il nome del concorrente (solo quando il gioco è in idle). */
+  setContestantName: (name: string) => void
 }
 
 function isSetComplete(set: QuestionSet | null): boolean {
@@ -117,6 +129,29 @@ export function useSharedGameState(): SharedGame {
     saveGameState(next)
     roomRef.current?.broadcastState(next)
   }, [])
+
+  // Suoni agganciati alle transizioni dello stato condiviso: quando lo
+  // stato cambia — anche se arriva via Supabase Realtime da un altro
+  // dispositivo — suona il suono giusto su QUESTO dispositivo, quindi
+  // partono sia sul Display che sul telefono del conduttore.
+  const prevStateRef = useRef(state)
+  useEffect(() => {
+    const prev = prevStateRef.current
+    prevStateRef.current = state
+    if (prev.updatedAt === state.updatedAt) return
+    for (const letter of LETTERS) {
+      const from = prev.letterStates[letter]
+      const to = state.letterStates[letter]
+      if (from === to) continue
+      if (to === 'correct') playCorrectSound()
+      else if (to === 'wrong') playWrongSound()
+      else if (to === 'passed') playPassedSound()
+    }
+    if (prev.status !== state.status) {
+      if (state.status === 'playing' && prev.status === 'idle') playStartSound()
+      else if (state.status === 'finished' || state.status === 'timeout') playEndSound()
+    }
+  }, [state])
 
   // Carica i set da Supabase (con semina del set di esempio se vuoto).
   const reloadSets = useCallback(async () => {
@@ -225,6 +260,23 @@ export function useSharedGameState(): SharedGame {
     return () => window.clearInterval(id)
   }, [state.status, state.deadlineMs, apply])
 
+  // Ticchettio negli ultimi 10 secondi di gioco (un click per secondo).
+  const lastTickRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (state.status !== 'playing') {
+      lastTickRef.current = null
+      return
+    }
+    if (
+      remainingSeconds <= 10 &&
+      remainingSeconds > 0 &&
+      lastTickRef.current !== remainingSeconds
+    ) {
+      lastTickRef.current = remainingSeconds
+      playTickSound()
+    }
+  }, [remainingSeconds, state.status])
+
   const setComplete = isSetComplete(activeSet)
 
   const currentLetter = useMemo(
@@ -244,8 +296,9 @@ export function useSharedGameState(): SharedGame {
     const states = freshLetterStates()
     states[LETTERS[0]] = 'current'
     setActiveSetId(set.id)
-    apply(() => ({
+    apply((prev) => ({
       ...defaultGameState(),
+      contestantName: prev.contestantName,
       status: 'playing',
       letterStates: states,
       queue: [...LETTERS],
@@ -368,8 +421,27 @@ export function useSharedGameState(): SharedGame {
   )
 
   const restart = useCallback(() => {
-    apply(() => defaultGameState())
+    // Torna alla schermata iniziale, ma il nome del concorrente e il set
+    // attivo restano: la prossima partita riparte dallo stesso concorrente.
+    apply((prev) => ({
+      ...defaultGameState(),
+      contestantName: prev.contestantName,
+      activeSetId: prev.activeSetId,
+    }))
   }, [apply])
+
+  const setContestantName = useCallback(
+    (name: string) => {
+      const clean = name.trim().slice(0, 40) || 'Concorrente'
+      apply((prev) => {
+        // Il nome si cambia solo a gioco fermo, non durante la partita.
+        if (prev.status !== 'idle') return prev
+        if (prev.contestantName === clean) return prev
+        return { ...prev, contestantName: clean }
+      })
+    },
+    [apply],
+  )
 
   const { correctCount, wrongCount, passedCount, remainingCount } = useMemo(() => {
     let correct = 0
@@ -406,5 +478,7 @@ export function useSharedGameState(): SharedGame {
     markCurrent,
     correctLetter,
     restart,
+    contestantName: state.contestantName,
+    setContestantName,
   }
 }
