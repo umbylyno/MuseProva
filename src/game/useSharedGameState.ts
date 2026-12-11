@@ -100,7 +100,18 @@ export function useSharedGameState(): SharedGame {
 
   /** Applica una transizione allo stato, la persiste e la trasmette. */
   const apply = useCallback((fn: (prev: PersistedGameState) => PersistedGameState) => {
-    const next = fn(stateRef.current)
+    const prev = stateRef.current
+    // Ogni transizione deve avere un updatedAt strettamente maggiore del
+    // precedente: i client remoti scartano gli stati con updatedAt <= al loro
+    // (anti-rimbalzo). Prima le transizioni non aggiornavano updatedAt, così
+    // tutti i broadcast risultavano "vecchi" e venivano scartati: la sync in
+    // tempo reale non funzionava e lo stato arrivava solo su refresh, con la
+    // risposta a `request-state`. Math.max garantisce la monotonia anche se
+    // due transizioni avvengono nello stesso millisecondo.
+    const next = {
+      ...fn(prev),
+      updatedAt: Math.max(Date.now(), prev.updatedAt + 1),
+    }
     stateRef.current = next
     setState(next)
     saveGameState(next)
