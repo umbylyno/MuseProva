@@ -41,7 +41,11 @@ export function setSoundMuted(muted: boolean): void {
   }
 }
 
-function getAudioContext(): AudioContext | null {
+/**
+ * AudioContext condiviso da suoni ed effetti e dalla musica di sottofondo
+ * (vedi music.ts): un solo contesto per tutta l'app.
+ */
+export function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
   try {
     if (!audioCtx) {

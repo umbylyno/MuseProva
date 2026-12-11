@@ -2,6 +2,7 @@ import Wheel from '../components/Wheel'
 import SessionEndPopup from '../components/SessionEndPopup'
 import ConnectionBadge from '../components/ConnectionBadge'
 import SoundToggle from '../components/SoundToggle'
+import MusicToggle from '../components/MusicToggle'
 import { useSharedGameState } from '../game/useSharedGameState'
 import { formatTime } from '../game/time'
 
@@ -42,6 +43,10 @@ export default function DisplayView() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ConnectionBadge online={game.online} />
             <SoundToggle />
+            <MusicToggle
+              enabled={game.musicEnabled}
+              onToggle={() => game.setMusicEnabled(!game.musicEnabled)}
+            />
           </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-5 py-2 text-center ring-1 ring-zinc-800">

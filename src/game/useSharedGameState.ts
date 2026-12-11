@@ -32,6 +32,12 @@ import {
   playTickSound,
   playWrongSound,
 } from './sounds'
+import {
+  isMusicEnabled,
+  setMusicEnabled as persistMusicEnabled,
+  startMusic,
+  stopMusic,
+} from './music'
 
 export interface SharedGame {
   state: PersistedGameState
@@ -66,6 +72,10 @@ export interface SharedGame {
   contestantName: string
   /** Imposta il nome del concorrente (solo quando il gioco è in idle). */
   setContestantName: (name: string) => void
+  /** Musica di sottofondo attiva su questo dispositivo (default attiva). */
+  musicEnabled: boolean
+  /** Attiva/disattiva la musica di sottofondo su questo dispositivo. */
+  setMusicEnabled: (enabled: boolean) => void
 }
 
 function isSetComplete(set: QuestionSet | null): boolean {
@@ -103,6 +113,10 @@ export function useSharedGameState(): SharedGame {
   const [setsLoading, setSetsLoading] = useState(true)
   const [setsOnline, setSetsOnline] = useState(true)
   const [online, setOnline] = useState(false)
+  // Musica di sottofondo: preferenza per dispositivo (localStorage).
+  const [musicEnabled, setMusicEnabledState] = useState<boolean>(() =>
+    isMusicEnabled(),
+  )
   // Tick per ricalcolare il conto alla rovescia mentre si gioca.
   const [now, setNow] = useState(() => Date.now())
 
@@ -152,6 +166,27 @@ export function useSharedGameState(): SharedGame {
       else if (state.status === 'finished' || state.status === 'timeout') playEndSound()
     }
   }, [state])
+
+  // Musica di sottofondo agganciata allo stato condiviso: parte quando la
+  // partita è in corso, si ferma in pausa e a fine partita. Come per gli
+  // effetti, lo stato arriva via Supabase Realtime anche dall'altro
+  // dispositivo, quindi la musica parte sia sul Display che sul telefono
+  // del conduttore. Se l'audio è ancora bloccato (nessun gesto utente su
+  // questo dispositivo), lo scheduler di music.ts resta in silenzio e
+  // riparte da solo al primo click.
+  useEffect(() => {
+    if (state.status === 'playing' && musicEnabled) {
+      startMusic()
+    } else {
+      stopMusic()
+    }
+  }, [state.status, musicEnabled])
+
+  const setMusicEnabled = useCallback((enabled: boolean) => {
+    persistMusicEnabled(enabled)
+    setMusicEnabledState(enabled)
+    // L'effetto qui sopra avvia/ferma la musica in base allo stato corrente.
+  }, [])
 
   // Carica i set da Supabase (con semina del set di esempio se vuoto).
   const reloadSets = useCallback(async () => {
@@ -480,5 +515,7 @@ export function useSharedGameState(): SharedGame {
     restart,
     contestantName: state.contestantName,
     setContestantName,
+    musicEnabled,
+    setMusicEnabled,
   }
 }

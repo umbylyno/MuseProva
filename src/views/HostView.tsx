@@ -5,6 +5,7 @@ import { formatTime } from '../game/time'
 import SessionEndPopup from '../components/SessionEndPopup'
 import ConnectionBadge from '../components/ConnectionBadge'
 import SoundToggle from '../components/SoundToggle'
+import MusicToggle from '../components/MusicToggle'
 
 const CHIP_STYLES: Record<LetterStatus, string> = {
   pending: 'bg-zinc-800 text-zinc-400 ring-zinc-700',
@@ -95,6 +96,10 @@ export default function HostView() {
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ConnectionBadge online={game.online} />
             <SoundToggle />
+            <MusicToggle
+              enabled={game.musicEnabled}
+              onToggle={() => game.setMusicEnabled(!game.musicEnabled)}
+            />
           </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-center ring-1 ring-zinc-800">

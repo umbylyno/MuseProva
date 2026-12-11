@@ -41,3 +41,6 @@ Stack: Vite + React + TypeScript + Tailwind CSS v4.
 4. Webcam vera con inquadratura fissa (completata).
 5. Suoni (WebAudio), nome del concorrente, popup di fine partita con
    statistiche e import/export JSON dei set in Admin (completata).
+6. Extra: musica di sottofondo da quiz sintetizzata con WebAudio, che parte
+   all'avvio della ruota e accompagna il gioco fino alla fine (completata).
+   Si può spegnere con il pulsante "Musica" su Display e Host.
