@@ -12,7 +12,7 @@ export type LetterStatus =
   | 'wrong' // sbagliata (rossa)
   | 'passed' // passaparola (giallo)
 
-export type GameStatus = 'idle' | 'playing' | 'finished' | 'timeout'
+export type GameStatus = 'idle' | 'playing' | 'paused' | 'finished' | 'timeout'
 
 export interface Question {
   letter: string

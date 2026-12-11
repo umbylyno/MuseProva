@@ -1,11 +1,7 @@
 import Wheel from '../components/Wheel'
-import { useGameState } from '../game/useGameState'
-
-function formatTime(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60)
-  const s = totalSeconds % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
+import TimeoutPopup from '../components/TimeoutPopup'
+import { useSharedGameState } from '../game/useSharedGameState'
+import { formatTime } from '../game/time'
 
 function Count({ label, value, colorClass }: { label: string; value: number; colorClass: string }) {
   return (
@@ -17,11 +13,15 @@ function Count({ label, value, colorClass }: { label: string; value: number; col
 }
 
 /**
- * Vista Display (schermo / TV / proiettore): ruota, timer e conteggi.
- * In fase 1 il timer è statico e la webcam è un segnaposto.
+ * Vista Display (schermo / TV / proiettore): ruota, timer e conteggi,
+ * aggiornati in tempo reale dallo stato condiviso con la console del
+ * conduttore (stesso browser, localStorage + evento `storage`).
+ * La webcam vera arriva in fase 4, la sincronizzazione tra dispositivi
+ * in fase 3 con Supabase.
  */
 export default function DisplayView() {
-  const game = useGameState(180)
+  const game = useSharedGameState()
+  const status = game.state.status
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-5xl flex-col items-center px-4 py-6">
@@ -31,15 +31,20 @@ export default function DisplayView() {
             Passaparola — Ruota Finale
           </h1>
           <p className="text-sm text-zinc-400">
-            {game.status === 'idle' && 'In attesa di iniziare'}
-            {game.status === 'playing' && `Lettera corrente: ${game.currentLetter}`}
-            {game.status === 'finished' && 'Ruota completata!'}
-            {game.status === 'timeout' && 'Tempo scaduto!'}
+            {status === 'idle' && 'In attesa di iniziare'}
+            {status === 'playing' && `Lettera corrente: ${game.currentLetter}`}
+            {status === 'paused' && 'Gioco in pausa'}
+            {status === 'finished' && 'Ruota completata!'}
+            {status === 'timeout' && 'Tempo scaduto!'}
           </p>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-5 py-2 text-center ring-1 ring-zinc-800">
-          <div className="font-mono text-4xl font-extrabold tabular-nums text-white">
-            {formatTime(game.timerSeconds)}
+          <div
+            className={`font-mono text-4xl font-extrabold tabular-nums ${
+              game.remainingSeconds <= 30 && status === 'playing' ? 'text-red-400' : 'text-white'
+            }`}
+          >
+            {formatTime(game.remainingSeconds)}
           </div>
           <div className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
             tempo a disposizione
@@ -47,60 +52,57 @@ export default function DisplayView() {
         </div>
       </header>
 
-      <Wheel letterStates={game.letterStates} />
-
-      <div className="mt-5 grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
-        <Count label="Indovinate" value={game.correctCount} colorClass="text-green-400" />
-        <Count label="Sbagliate" value={game.wrongCount} colorClass="text-red-400" />
-        <Count label="Passaparola" value={game.passedCount} colorClass="text-yellow-400" />
-        <Count label="Rimanenti" value={game.remainingCount} colorClass="text-zinc-200" />
-      </div>
-
-      <div className="mt-6 flex flex-wrap justify-center gap-3">
-        {game.status === 'idle' && (
-          <button
-            onClick={game.startGame}
-            className="rounded-full bg-amber-400 px-6 py-3 text-base font-bold text-zinc-950 shadow-lg transition hover:bg-amber-300"
+      {!game.setComplete ? (
+        <div className="mt-8 w-full max-w-xl rounded-3xl bg-red-950 p-6 text-center ring-1 ring-red-800">
+          <p className="text-xl font-bold text-red-200">
+            Set di domande mancante o incompleto
+          </p>
+          <p className="mt-2 text-zinc-300">
+            Per giocare serve un set con tutte le 21 domande compilate.
+            Il set si prepara nella console Admin.
+          </p>
+          <a
+            href="#/admin"
+            className="mt-4 inline-block rounded-full bg-amber-400 px-6 py-3 font-bold text-zinc-950"
           >
-            Avvia la ruota (demo locale)
-          </button>
-        )}
-        {game.status === 'playing' && (
-          <>
-            <button
-              onClick={() => game.markCurrent('correct')}
-              className="rounded-full bg-green-500 px-5 py-2 font-bold text-green-950 transition hover:bg-green-400"
-            >
-              Indovinata (demo)
-            </button>
-            <button
-              onClick={() => game.markCurrent('wrong')}
-              className="rounded-full bg-red-500 px-5 py-2 font-bold text-red-950 transition hover:bg-red-400"
-            >
-              Sbagliata (demo)
-            </button>
-            <button
-              onClick={() => game.markCurrent('passed')}
-              className="rounded-full bg-yellow-400 px-5 py-2 font-bold text-yellow-950 transition hover:bg-yellow-300"
-            >
-              Passaparola (demo)
-            </button>
-          </>
-        )}
-        {game.status !== 'idle' && (
-          <button
-            onClick={game.restart}
-            className="rounded-full bg-zinc-700 px-5 py-2 font-bold text-white transition hover:bg-zinc-600"
-          >
-            Ricomincia
-          </button>
-        )}
-      </div>
+            Vai alla console Admin
+          </a>
+        </div>
+      ) : (
+        <>
+          <Wheel letterStates={game.state.letterStates} />
+
+          <div className="mt-5 grid w-full grid-cols-2 gap-3 sm:grid-cols-4">
+            <Count label="Indovinate" value={game.correctCount} colorClass="text-green-400" />
+            <Count label="Sbagliate" value={game.wrongCount} colorClass="text-red-400" />
+            <Count label="Passaparola" value={game.passedCount} colorClass="text-yellow-400" />
+            <Count label="Rimanenti" value={game.remainingCount} colorClass="text-zinc-200" />
+          </div>
+
+          {status === 'finished' && (
+            <div className="mt-6 w-full max-w-xl rounded-3xl bg-zinc-900 p-6 text-center ring-1 ring-zinc-800">
+              <div className="text-4xl">🏆</div>
+              <h2 className="mt-2 text-2xl font-extrabold text-white">Ruota completata!</h2>
+              <p className="mt-2 text-zinc-300">
+                Indovinate: <strong className="text-green-400">{game.correctCount}</strong> su 21 ·{' '}
+                Sbagliate: <strong className="text-red-400">{game.wrongCount}</strong>
+              </p>
+              <p className="mt-1 text-sm text-zinc-400">
+                Tempo rimasto: {formatTime(game.remainingSeconds)}
+              </p>
+            </div>
+          )}
+        </>
+      )}
 
       <p className="mt-4 text-center text-xs text-zinc-500">
-        Fase 1: timer statico, controlli demo solo per provare la ruota. I controlli
-        veri del conduttore arrivano in fase 2 e la sincronizzazione in fase 3.
+        Fase 2: lo stato arriva dalla console del conduttore (stesso browser).
+        La sincronizzazione tra telefono e schermo arriva in fase 3 con Supabase.
       </p>
+
+      {status === 'timeout' && (
+        <TimeoutPopup onRestart={game.startGame} onClose={game.restart} />
+      )}
     </div>
   )
 }
