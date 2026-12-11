@@ -24,6 +24,8 @@ export interface QuestionSet {
   id: string
   name: string
   createdAt: string
+  /** Durata del timer della partita in secondi (configurabile dall'admin). */
+  timerSeconds: number
   questions: Question[]
 }
 

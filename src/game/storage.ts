@@ -42,6 +42,7 @@ export function newEmptySet(name: string): QuestionSet {
     id: `set-${Date.now()}`,
     name,
     createdAt: new Date().toISOString(),
+    timerSeconds: 180,
     questions: EXAMPLE_SET.questions.map((q) => ({
       letter: q.letter,
       definition: '',

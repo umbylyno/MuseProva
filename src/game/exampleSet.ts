@@ -7,6 +7,7 @@ export const EXAMPLE_SET: QuestionSet = {
   id: 'esempio-cultura-generale',
   name: 'Cultura generale — Esempio',
   createdAt: new Date().toISOString(),
+  timerSeconds: 180,
   questions: [
     { letter: 'A', definition: 'Il continente dove si trova l\u2019Egitto', answer: 'Africa' },
     { letter: 'B', definition: 'La citt\u00e0 italiana famosa per le due torri', answer: 'Bologna' },

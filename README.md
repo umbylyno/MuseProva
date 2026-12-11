@@ -9,11 +9,15 @@ https://umbylyno.github.io/MuseProva/
   webcam del concorrente al centro (la webcam vera arriva in fase 4).
 - **Conduttore** (`#/host`): console del conduttore sul telefono con domanda
   corrente, risposta corretta, pulsanti verde / rosso / giallo, correzione
-  degli errori, pausa e reset. Timer in conto alla rovescia (180 secondi) con
-  popup di tempo scaduto. Sincronizzato con il Display se aperto nello stesso
-  browser; la sincronizzazione tra dispositivi arriva in fase 3.
-- **Admin** (`#/admin`): crea e modifica i set di domande, salvati in
-  localStorage (sincronizzazione via Supabase in arrivo con la fase 3).
+  degli errori, pausa e reset. Timer in conto alla rovescia (durata
+  configurabile per set, default 180 secondi) con popup di tempo scaduto.
+  Sincronizzato in tempo reale con il Display via Supabase Realtime, anche
+  su dispositivi diversi; se Supabase non è raggiungibile il gioco continua
+  in locale.
+- **Admin** (`#/admin`): crea e modifica i set di domande e la durata del
+  timer di ogni set. I set vivono sulla tabella Supabase `question_sets`
+  (progetto dedicato `wydzugcdisvtzmbatrcx`); se Supabase non è
+  raggiungibile si usano i set in localStorage.
 
 ## Sviluppo
 
@@ -29,7 +33,7 @@ Stack: Vite + React + TypeScript + Tailwind CSS v4.
 
 1. Scheletro, ruota statica, admin con set di esempio (completata).
 2. Controlli del conduttore (verde / rosso / giallo, correzione errori) e timer
-   con popup di tempo scaduto (questa fase).
-3. Sincronizzazione in tempo reale e domande su Supabase.
+   con popup di tempo scaduto (completata).
+3. Sincronizzazione in tempo reale e domande su Supabase (questa fase).
 4. Webcam vera con inquadratura fissa.
 5. Timer, suoni e rifiniture.

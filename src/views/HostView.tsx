@@ -3,6 +3,7 @@ import { LETTERS, type LetterResult, type LetterStatus } from '../game/types'
 import { useSharedGameState } from '../game/useSharedGameState'
 import { formatTime } from '../game/time'
 import TimeoutPopup from '../components/TimeoutPopup'
+import ConnectionBadge from '../components/ConnectionBadge'
 
 const CHIP_STYLES: Record<LetterStatus, string> = {
   pending: 'bg-zinc-800 text-zinc-400 ring-zinc-700',
@@ -41,9 +42,9 @@ function ActionButton({
  * Vista Host (telefono del conduttore): domanda corrente con risposta
  * corretta, pulsanti verde/rosso/giallo, correzione degli errori,
  * riepilogo lettere, Avvia / Pausa / Reset, timer e popup di tempo scaduto.
- * Condivide lo stato con la vista Display tramite localStorage + evento
- * `storage` (stesso browser); la sincronizzazione tra dispositivi diversi
- * arriva in fase 3 con Supabase.
+ * Lo stato è sincronizzato in tempo reale via Supabase Realtime con la
+ * vista Display, anche su dispositivi diversi; se Supabase non è
+ * raggiungibile il gioco continua in locale.
  */
 export default function HostView() {
   const game = useSharedGameState()
@@ -82,6 +83,9 @@ export default function HostView() {
           <p className="text-sm text-zinc-400">
             {game.activeSet ? `Set: ${game.activeSet.name}` : 'Nessun set attivo'}
           </p>
+          <div className="mt-2">
+            <ConnectionBadge online={game.online} />
+          </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-center ring-1 ring-zinc-800">
           <div
@@ -101,7 +105,23 @@ export default function HostView() {
         </div>
       </header>
 
-      {!game.setComplete && (
+      {game.setsLoading && (
+        <p className="mt-6 text-center text-zinc-400">Caricamento dei set da Supabase…</p>
+      )}
+
+      {!game.online && !game.setsLoading && (
+        <div className="mt-4 rounded-2xl bg-yellow-950 p-4 ring-1 ring-yellow-800">
+          <p className="font-bold text-yellow-200">
+            Connessione a Supabase assente: gioco in locale
+          </p>
+          <p className="mt-1 text-sm text-yellow-300">
+            Il display su un altro dispositivo non vedrà le tue mosse finché la
+            connessione non torna. Controlla la connessione internet.
+          </p>
+        </div>
+      )}
+
+      {!game.setComplete && !game.setsLoading && (
         <div className="mt-4 rounded-2xl bg-red-950 p-4 ring-1 ring-red-800">
           <p className="font-bold text-red-200">
             Set di domande mancante o incompleto
@@ -292,9 +312,9 @@ export default function HostView() {
       )}
 
       <p className="mt-6 text-center text-xs text-zinc-500">
-        Fase 2: controlli del conduttore attivi. Display e conduttore si
-        sincronizzano se aperti nello stesso browser; la sincronizzazione tra
-        telefono e schermo arriva in fase 3 con Supabase.
+        Fase 3: Display e conduttore si sincronizzano in tempo reale via
+        Supabase, anche su dispositivi diversi. Se la connessione cade, il
+        gioco continua in locale.
       </p>
 
       {status === 'timeout' && (

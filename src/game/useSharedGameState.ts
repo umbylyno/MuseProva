@@ -6,7 +6,14 @@ import {
   type Question,
   type QuestionSet,
 } from './types'
-import { getActiveSet, loadSets } from './storage'
+import {
+  ensureSeeded,
+  fetchSetById,
+  fetchSets,
+  getActiveSet,
+  setActiveSetId,
+} from './setsStore'
+import { connectRoom, type RoomConnection } from './realtime'
 import {
   currentLetterOf,
   defaultGameState,
@@ -26,10 +33,16 @@ export interface SharedGame {
   currentQuestion: Question | null
   /** Secondi rimasti sul timer (calcolati dalla scadenza mentre si gioca). */
   remainingSeconds: number
-  /** Set di domande attivo in questo browser. */
+  /** Set di domande attivo (da Supabase, o dalla cache locale se offline). */
   activeSet: QuestionSet | null
   /** true se il set attivo ha tutte le 21 domande compilate. */
   setComplete: boolean
+  /** true mentre i set si caricano da Supabase. */
+  setsLoading: boolean
+  /** true se il canale Realtime Supabase è collegato (sync tra dispositivi). */
+  online: boolean
+  /** true se l'ultima lettura dei set da Supabase è andata a buon fine. */
+  setsOnline: boolean
   correctCount: number
   wrongCount: number
   passedCount: number
@@ -53,38 +66,95 @@ function isSetComplete(set: QuestionSet | null): boolean {
 }
 
 /**
- * Macchina a stati completa del gioco, condivisa tra le viste dello stesso
- * browser tramite localStorage + evento `storage` (Display e Host aperti in
- * schede diverse restano allineati).
+ * Macchina a stati completa del gioco, condivisa tra TUTTI i dispositivi
+ * tramite Supabase Realtime Broadcast (canale `passaparola-room`):
+ * Display e conduttore, anche su dispositivi diversi, restano allineati.
+ * localStorage resta la cache locale all'avvio e l'evento `storage` il
+ * fallback tra schede dello stesso browser.
  *
  *   idle → playing ⇄ paused → finished / timeout
  *
  * - In `playing` le lettere vengono affrontate in ordine; una lettera segnata
  *   come "passed" (passaparola) finisce in coda e viene riproposta dopo che
  *   tutte le altre sono state affrontate.
- * - Il timer usa una scadenza assoluta (deadlineMs): ogni scheda calcola i
- *   secondi rimasti da sola, senza doversi scrivere a vicenda ogni secondo.
+ * - Il timer usa una scadenza assoluta (deadlineMs) e la durata del set
+ *   attivo (configurabile dall'admin): ogni client calcola i secondi
+ *   rimasti da solo, senza doversi scrivere a vicenda ogni secondo.
  * - La correzione di un errore del conduttore cambia l'esito di una lettera
  *   già segnata e sistema la coda dei pass di conseguenza.
+ * - Se Supabase non è raggiungibile, il gioco continua in locale come in
+ *   fase 2 e le viste mostrano l'avviso di connessione assente.
  */
 export function useSharedGameState(): SharedGame {
   const [state, setState] = useState<PersistedGameState>(loadGameState)
-  const [activeSet, setActiveSet] = useState<QuestionSet | null>(() =>
-    getActiveSet(loadSets()),
-  )
+  const [sets, setSets] = useState<QuestionSet[]>([])
+  const [setsLoading, setSetsLoading] = useState(true)
+  const [setsOnline, setSetsOnline] = useState(true)
+  const [online, setOnline] = useState(false)
   // Tick per ricalcolare il conto alla rovescia mentre si gioca.
   const [now, setNow] = useState(() => Date.now())
 
   const stateRef = useRef(state)
   stateRef.current = state
+  const roomRef = useRef<RoomConnection | null>(null)
 
-  /** Applica una transizione allo stato e la persiste (arriva alle altre schede). */
+  /** Applica una transizione allo stato, la persiste e la trasmette. */
   const apply = useCallback((fn: (prev: PersistedGameState) => PersistedGameState) => {
     const next = fn(stateRef.current)
     stateRef.current = next
     setState(next)
     saveGameState(next)
+    roomRef.current?.broadcastState(next)
   }, [])
+
+  // Carica i set da Supabase (con semina del set di esempio se vuoto).
+  const reloadSets = useCallback(async () => {
+    const seeded = await ensureSeeded()
+    const { sets: loaded, online: ok } = await fetchSets()
+    setSets(loaded)
+    setSetsOnline(ok && seeded)
+    setSetsLoading(false)
+    return loaded
+  }, [])
+
+  useEffect(() => {
+    void reloadSets()
+  }, [reloadSets])
+
+  // Collega il canale Realtime: riceve lo stato dagli altri dispositivi e
+  // risponde alle richieste di stato dei client appena collegati.
+  useEffect(() => {
+    const room = connectRoom(
+      () => stateRef.current,
+      (incoming) => {
+        // Accetta solo stati più recenti del nostro (evita cicli).
+        if (incoming.updatedAt <= stateRef.current.updatedAt) return
+        stateRef.current = incoming
+        setState(incoming)
+        saveGameState(incoming)
+      },
+      (isOnline) => setOnline(isOnline),
+    )
+    roomRef.current = room
+    return () => {
+      room.unsubscribe()
+      roomRef.current = null
+    }
+  }, [])
+
+  // Se lo stato di gioco punta a un set che non abbiamo, scaricalo.
+  useEffect(() => {
+    const id = state.activeSetId
+    if (!id || setsLoading) return
+    if (sets.some((s) => s.id === id)) return
+    let cancelled = false
+    void fetchSetById(id).then((set) => {
+      if (!cancelled && set) setSets((prev) => [...prev, set])
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [state.activeSetId, sets, setsLoading])
 
   // Riceve gli aggiornamenti dalle altre schede dello stesso browser.
   useEffect(() => {
@@ -93,20 +163,28 @@ export function useSharedGameState(): SharedGame {
         const next = loadGameState()
         stateRef.current = next
         setState(next)
-      } else if (e.key === 'passaparola-sets' || e.key === 'passaparola-active-set-id') {
-        setActiveSet(getActiveSet(loadSets()))
+      } else if (e.key === 'passaparola-active-set-id') {
+        void reloadSets()
       }
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  }, [reloadSets])
 
-  // Rilegge il set attivo quando si torna sulla scheda (l'admin può averlo cambiato).
+  // Rilegge i set quando si torna sulla scheda (l'admin può averli cambiati).
   useEffect(() => {
-    const onFocus = () => setActiveSet(getActiveSet(loadSets()))
+    const onFocus = () => void reloadSets()
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [])
+  }, [reloadSets])
+
+  // Set attivo: quello della partita in corso, altrimenti la preferenza locale.
+  const activeSet = useMemo<QuestionSet | null>(() => {
+    if (state.activeSetId) {
+      return sets.find((s) => s.id === state.activeSetId) ?? null
+    }
+    return getActiveSet(sets)
+  }, [sets, state.activeSetId])
 
   const remainingSeconds = useMemo(() => {
     if (state.status === 'playing' && state.deadlineMs !== null) {
@@ -149,10 +227,12 @@ export function useSharedGameState(): SharedGame {
   }, [currentLetter, activeSet])
 
   const startGame = useCallback(() => {
-    const set = getActiveSet(loadSets())
-    if (!isSetComplete(set)) return
+    const set = activeSet ?? getActiveSet(sets)
+    if (!isSetComplete(set) || !set) return
+    const timerSeconds = set.timerSeconds > 0 ? set.timerSeconds : 180
     const states = freshLetterStates()
     states[LETTERS[0]] = 'current'
+    setActiveSetId(set.id)
     apply(() => ({
       ...defaultGameState(),
       status: 'playing',
@@ -160,11 +240,12 @@ export function useSharedGameState(): SharedGame {
       queue: [...LETTERS],
       queueIndex: 0,
       passedQueue: [],
-      remainingSeconds: defaultGameState().timerSeconds,
-      deadlineMs: Date.now() + defaultGameState().timerSeconds * 1000,
-      activeSetId: set ? set.id : null,
+      timerSeconds,
+      remainingSeconds: timerSeconds,
+      deadlineMs: Date.now() + timerSeconds * 1000,
+      activeSetId: set.id,
     }))
-  }, [apply])
+  }, [activeSet, sets, apply])
 
   const pauseGame = useCallback(() => {
     apply((prev) => {
@@ -301,6 +382,9 @@ export function useSharedGameState(): SharedGame {
     remainingSeconds,
     activeSet,
     setComplete,
+    setsLoading,
+    online,
+    setsOnline,
     correctCount,
     wrongCount,
     passedCount,

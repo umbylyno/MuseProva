@@ -1,5 +1,6 @@
 import Wheel from '../components/Wheel'
 import TimeoutPopup from '../components/TimeoutPopup'
+import ConnectionBadge from '../components/ConnectionBadge'
 import { useSharedGameState } from '../game/useSharedGameState'
 import { formatTime } from '../game/time'
 
@@ -14,10 +15,9 @@ function Count({ label, value, colorClass }: { label: string; value: number; col
 
 /**
  * Vista Display (schermo / TV / proiettore): ruota, timer e conteggi,
- * aggiornati in tempo reale dallo stato condiviso con la console del
- * conduttore (stesso browser, localStorage + evento `storage`).
- * La webcam vera arriva in fase 4, la sincronizzazione tra dispositivi
- * in fase 3 con Supabase.
+ * aggiornati in tempo reale dalla console del conduttore via Supabase
+ * Realtime, anche su dispositivi diversi.
+ * La webcam vera arriva in fase 4.
  */
 export default function DisplayView() {
   const game = useSharedGameState()
@@ -31,12 +31,16 @@ export default function DisplayView() {
             Passaparola — Ruota Finale
           </h1>
           <p className="text-sm text-zinc-400">
-            {status === 'idle' && 'In attesa di iniziare'}
-            {status === 'playing' && `Lettera corrente: ${game.currentLetter}`}
+            {game.setsLoading && 'Caricamento dei set…'}
+            {!game.setsLoading && status === 'idle' && 'In attesa di iniziare'}
+            {!game.setsLoading && status === 'playing' && `Lettera corrente: ${game.currentLetter}`}
             {status === 'paused' && 'Gioco in pausa'}
             {status === 'finished' && 'Ruota completata!'}
             {status === 'timeout' && 'Tempo scaduto!'}
           </p>
+          <div className="mt-2">
+            <ConnectionBadge online={game.online} />
+          </div>
         </div>
         <div className="rounded-2xl bg-zinc-900 px-5 py-2 text-center ring-1 ring-zinc-800">
           <div
@@ -52,7 +56,21 @@ export default function DisplayView() {
         </div>
       </header>
 
-      {!game.setComplete ? (
+      {!game.online && !game.setsLoading && (
+        <div className="mt-4 w-full max-w-xl rounded-2xl bg-yellow-950 p-4 text-center ring-1 ring-yellow-800">
+          <p className="font-bold text-yellow-200">
+            Connessione a Supabase assente: gioco in locale
+          </p>
+          <p className="mt-1 text-sm text-yellow-300">
+            Le mosse del conduttore su un altro dispositivo non arriveranno
+            finché la connessione non torna.
+          </p>
+        </div>
+      )}
+
+      {game.setsLoading ? (
+        <p className="mt-8 text-center text-zinc-400">Caricamento dei set da Supabase…</p>
+      ) : !game.setComplete ? (
         <div className="mt-8 w-full max-w-xl rounded-3xl bg-red-950 p-6 text-center ring-1 ring-red-800">
           <p className="text-xl font-bold text-red-200">
             Set di domande mancante o incompleto
@@ -96,8 +114,9 @@ export default function DisplayView() {
       )}
 
       <p className="mt-4 text-center text-xs text-zinc-500">
-        Fase 2: lo stato arriva dalla console del conduttore (stesso browser).
-        La sincronizzazione tra telefono e schermo arriva in fase 3 con Supabase.
+        Fase 3: lo stato arriva dalla console del conduttore in tempo reale
+        via Supabase, anche da un altro dispositivo. Se la connessione cade,
+        il gioco continua in locale.
       </p>
 
       {status === 'timeout' && (
