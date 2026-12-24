@@ -20,6 +20,7 @@ import {
   freshLetterStates,
   loadGameState,
   saveGameState,
+  withSelectedSet,
   GAME_STATE_KEY,
   type PersistedGameState,
 } from './sharedState'
@@ -49,6 +50,14 @@ export interface SharedGame {
   remainingSeconds: number
   /** Set di domande attivo (da Supabase, o dalla cache locale se offline). */
   activeSet: QuestionSet | null
+  /** Tutti i set disponibili (da Supabase, o dalla cache locale se offline). */
+  sets: QuestionSet[]
+  /**
+   * Seleziona il set per la prossima partita, aggiornando lo stato
+   * condiviso (Host e Display, anche su altri dispositivi). A partita in
+   * corso o in pausa non ha effetto: il set si cambia a gioco fermo.
+   */
+  selectSet: (setId: string) => void
   /** true se il set attivo ha tutte le 21 domande compilate. */
   setComplete: boolean
   /** true mentre i set si caricano da Supabase. */
@@ -107,7 +116,11 @@ function isSetComplete(set: QuestionSet | null): boolean {
  * - Se Supabase non è raggiungibile, il gioco continua in locale come in
  *   fase 2 e le viste mostrano l'avviso di connessione assente.
  */
-export function useSharedGameState(): SharedGame {
+export function useSharedGameState(options?: {
+  /** true per viste che osservano/selezionano senza suoni né musica (Admin). */
+  silent?: boolean
+}): SharedGame {
+  const silent = options?.silent ?? false
   const [state, setState] = useState<PersistedGameState>(loadGameState)
   const [sets, setSets] = useState<QuestionSet[]>([])
   const [setsLoading, setSetsLoading] = useState(true)
@@ -152,6 +165,7 @@ export function useSharedGameState(): SharedGame {
   useEffect(() => {
     const prev = prevStateRef.current
     prevStateRef.current = state
+    if (silent) return
     if (prev.updatedAt === state.updatedAt) return
     for (const letter of LETTERS) {
       const from = prev.letterStates[letter]
@@ -165,7 +179,7 @@ export function useSharedGameState(): SharedGame {
       if (state.status === 'playing' && prev.status === 'idle') playStartSound()
       else if (state.status === 'finished' || state.status === 'timeout') playEndSound()
     }
-  }, [state])
+  }, [state, silent])
 
   // Musica di sottofondo agganciata allo stato condiviso: parte quando la
   // partita è in corso, si ferma in pausa e a fine partita. Come per gli
@@ -175,12 +189,12 @@ export function useSharedGameState(): SharedGame {
   // questo dispositivo), lo scheduler di music.ts resta in silenzio e
   // riparte da solo al primo click.
   useEffect(() => {
-    if (state.status === 'playing' && musicEnabled) {
+    if (!silent && state.status === 'playing' && musicEnabled) {
       startMusic()
     } else {
       stopMusic()
     }
-  }, [state.status, musicEnabled])
+  }, [state.status, musicEnabled, silent])
 
   const setMusicEnabled = useCallback((enabled: boolean) => {
     persistMusicEnabled(enabled)
@@ -323,6 +337,37 @@ export function useSharedGameState(): SharedGame {
     if (!currentLetter || !activeSet) return null
     return activeSet.questions.find((q) => q.letter === currentLetter) ?? null
   }, [currentLetter, activeSet])
+
+  const selectSet = useCallback(
+    (setId: string) => {
+      const doSelect = (set: QuestionSet) => {
+        // A partita in corso/in pausa il set è bloccato: niente cambi a
+        // metà ruota (le viste disabilitano il selettore e lo spiegano).
+        const status = stateRef.current.status
+        if (status === 'playing' || status === 'paused') return
+        // Preferenza locale allineata (fallback offline / primo avvio) e,
+        // soprattutto, stato condiviso aggiornato e trasmesso: è quello
+        // che Host e Display leggono, anche dopo una ricarica della pagina.
+        setActiveSetId(set.id)
+        apply((prev) => withSelectedSet(prev, set.id, set.timerSeconds))
+      }
+      const set = sets.find((s) => s.id === setId)
+      if (set) {
+        doSelect(set)
+        return
+      }
+      // Set appena creato/importato in Admin e non ancora nella lista
+      // locale: scaricalo e poi selezionalo.
+      void fetchSetById(setId).then((fetched) => {
+        if (!fetched) return
+        setSets((prev) =>
+          prev.some((s) => s.id === fetched.id) ? prev : [...prev, fetched],
+        )
+        doSelect(fetched)
+      })
+    },
+    [sets, apply],
+  )
 
   const startGame = useCallback(() => {
     const set = activeSet ?? getActiveSet(sets)
@@ -499,6 +544,8 @@ export function useSharedGameState(): SharedGame {
     currentQuestion,
     remainingSeconds,
     activeSet,
+    sets,
+    selectSet,
     setComplete,
     setsLoading,
     online,

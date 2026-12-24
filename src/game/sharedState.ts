@@ -120,6 +120,39 @@ export function saveGameState(state: PersistedGameState): void {
   }
 }
 
+/**
+ * Seleziona il set di domande per la prossima partita.
+ *
+ * Il set scelto vive nello stato condiviso (`activeSetId`), non solo in una
+ * preferenza locale del browser: è lo stato condiviso che Host e Display
+ * leggono (e che sopravvive a ricarica e sincronizzazione tra dispositivi).
+ * In precedenza la console Admin scriveva solo la preferenza locale, che
+ * veniva ignorata appena `activeSetId` era valorizzato (cioè dopo la prima
+ * partita): il gioco restava bloccato sul set precedente.
+ *
+ * A partita in corso o in pausa la selezione non cambia nulla (restituisce
+ * lo stato invariato): il set si cambia a gioco fermo. Da `finished` /
+ * `timeout` la selezione riporta il gioco in `idle`, pronto per la nuova
+ * partita, conservando il nome del concorrente.
+ */
+export function withSelectedSet(
+  prev: PersistedGameState,
+  setId: string,
+  timerSeconds: number,
+): PersistedGameState {
+  if (prev.status === 'playing' || prev.status === 'paused') return prev
+  const timer = timerSeconds > 0 ? timerSeconds : DEFAULT_TIMER_SECONDS
+  return {
+    ...defaultGameState(),
+    contestantName: prev.contestantName,
+    status: 'idle',
+    timerSeconds: timer,
+    remainingSeconds: timer,
+    activeSetId: setId,
+    updatedAt: prev.updatedAt,
+  }
+}
+
 /** Lettera corrente in base a coda e indice (solo mentre si gioca). */
 export function currentLetterOf(state: PersistedGameState): string | null {
   if (state.status !== 'playing' && state.status !== 'paused') return null

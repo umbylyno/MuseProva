@@ -12,6 +12,7 @@ import {
   updateSetOnSupabase,
 } from '../game/setsStore'
 import ConnectionBadge from '../components/ConnectionBadge'
+import { useSharedGameState } from '../game/useSharedGameState'
 
 /**
  * Vista Admin: crea e modifica i set di domande (21 voci: lettera,
@@ -21,6 +22,12 @@ import ConnectionBadge from '../components/ConnectionBadge'
  * in localStorage e viene mostrato un avviso.
  */
 export default function AdminView() {
+  // Stato di gioco condiviso (silenzioso: niente suoni/musica in Admin):
+  // serve perché "Usa questo set" deve aggiornare lo stato che Host e
+  // Display leggono, non solo una preferenza locale di questo browser.
+  const game = useSharedGameState({ silent: true })
+  const gameRunning =
+    game.state.status === 'playing' || game.state.status === 'paused'
   const [sets, setSets] = useState<QuestionSet[]>([])
   const [loading, setLoading] = useState(true)
   const [online, setOnline] = useState(true)
@@ -45,6 +52,14 @@ export default function AdminView() {
     void reload()
   }, [])
 
+  // Il set attivo vero è quello nello stato condiviso: se cambia da Host o
+  // da un altro dispositivo, il badge ATTIVO qui si allinea.
+  useEffect(() => {
+    if (game.state.activeSetId) setActiveId(game.state.activeSetId)
+  }, [game.state.activeSetId])
+
+  const effectiveActiveId = game.state.activeSetId ?? activeId
+
   const editingSet = editingDraft
 
   async function createSet() {
@@ -66,10 +81,14 @@ export default function AdminView() {
     setOnline(ok)
     setSets((prev) => {
       const next = prev.filter((s) => s.id !== id)
-      if (activeId === id) {
+      if (effectiveActiveId === id) {
         const nextActive = next[0]?.id ?? null
         setActiveId(nextActive)
-        if (nextActive) setActiveSetId(nextActive)
+        if (nextActive) {
+          setActiveSetId(nextActive)
+          // Allinea anche lo stato condiviso, se il gioco è fermo.
+          if (!gameRunning) game.selectSet(nextActive)
+        }
       }
       return next
     })
@@ -77,8 +96,11 @@ export default function AdminView() {
   }
 
   function selectActive(id: string) {
+    if (gameRunning) return
     setActiveId(id)
-    setActiveSetId(id)
+    // Aggiorna stato condiviso (e preferenza locale): Host e Display
+    // useranno questo set dalla prossima partita, anche dopo ricarica.
+    game.selectSet(id)
   }
 
   /** Scarica il set come file .json (nome, timer, domande con risposte). */
@@ -200,12 +222,18 @@ export default function AdminView() {
           {/* Elenco set */}
           <section className="mt-6 rounded-3xl bg-zinc-900 p-5 ring-1 ring-zinc-800">
             <h2 className="text-lg font-bold">I tuoi set</h2>
+            {gameRunning && (
+              <p className="mt-2 rounded-2xl bg-yellow-950 p-3 text-sm font-semibold text-yellow-200 ring-1 ring-yellow-800">
+                Partita in corso: il set attivo si può cambiare solo a gioco
+                fermo (Reset dalla console conduttore o fine partita).
+              </p>
+            )}
             <ul className="mt-3 space-y-2">
               {sets.map((set) => {
                 const filled = set.questions.filter(
                   (q) => q.definition.trim() && q.answer.trim(),
                 ).length
-                const isActive = set.id === activeId
+                const isActive = set.id === effectiveActiveId
                 return (
                   <li
                     key={set.id}
@@ -230,7 +258,13 @@ export default function AdminView() {
                       {!isActive && (
                         <button
                           onClick={() => selectActive(set.id)}
-                          className="rounded-full bg-amber-400 px-4 py-1.5 text-sm font-bold text-zinc-950 hover:bg-amber-300"
+                          disabled={gameRunning}
+                          title={
+                            gameRunning
+                              ? 'Partita in corso: il set si cambia a gioco fermo'
+                              : undefined
+                          }
+                          className="rounded-full bg-amber-400 px-4 py-1.5 text-sm font-bold text-zinc-950 hover:bg-amber-300 disabled:opacity-40"
                         >
                           Usa questo set
                         </button>

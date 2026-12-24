@@ -136,6 +136,47 @@ export default function HostView() {
         </div>
       )}
 
+      {/* Selettore set: a gioco fermo. La scelta aggiorna lo stato
+          condiviso, quindi vale per Host e Display e resta dopo la
+          ricarica della pagina. A partita in corso è bloccato. */}
+      {!game.setsLoading && game.sets.length > 0 && (
+        <div className="mt-6 rounded-3xl bg-zinc-900 p-5 ring-1 ring-zinc-800">
+          <label
+            htmlFor="set-select"
+            className="text-sm font-bold uppercase tracking-wide text-zinc-400"
+          >
+            Set di domande
+          </label>
+          <select
+            id="set-select"
+            value={game.activeSet?.id ?? ''}
+            disabled={isPlaying || isPaused}
+            onChange={(e) => game.selectSet(e.target.value)}
+            className="mt-2 w-full rounded-2xl bg-zinc-950 px-4 py-3 text-lg font-bold text-white ring-1 ring-zinc-700 focus:outline-none focus:ring-2 focus:ring-amber-400 disabled:opacity-50"
+          >
+            {!game.activeSet && <option value="">Scegli un set…</option>}
+            {game.sets.map((set) => {
+              const complete =
+                set.questions.length === LETTERS.length &&
+                set.questions.every(
+                  (q) => q.definition.trim() !== '' && q.answer.trim() !== '',
+                )
+              return (
+                <option key={set.id} value={set.id} disabled={!complete}>
+                  {set.name} · timer {set.timerSeconds}s
+                  {complete ? '' : ' (incompleto)'}
+                </option>
+              )
+            })}
+          </select>
+          <p className="mt-2 text-xs text-zinc-500">
+            {isPlaying || isPaused
+              ? 'Partita in corso: il set si cambia a gioco fermo (Reset o fine partita).'
+              : 'La scelta vale subito per conduttore e display, anche dopo aver ricaricato la pagina.'}
+          </p>
+        </div>
+      )}
+
       {!game.setComplete && !game.setsLoading && (
         <div className="mt-4 rounded-2xl bg-red-950 p-4 ring-1 ring-red-800">
           <p className="font-bold text-red-200">
